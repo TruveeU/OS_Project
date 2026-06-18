@@ -11,9 +11,11 @@ public class Main {
 
             if (command.equals("exit")) {
                 break;
-            } else if (command.startsWith("echo ")) {
+            } 
+            else if (command.startsWith("echo ")) {
                 System.out.println(command.substring(5));
-            } else if (command.startsWith("type ")) {
+            } 
+            else if (command.startsWith("type ")) {
                 String cmd = command.substring(5);
 
                 if (cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type")) {
@@ -38,8 +40,39 @@ public class Main {
                         System.out.println(cmd + ": not found");
                     }
                 }
-            } else {
-                System.out.println(command + ": command not found");
+            } 
+            else {
+                String[] parts = command.split(" ");
+
+                String executable = null;
+                String pathEnv = System.getenv("PATH");
+                String[] paths = pathEnv.split(File.pathSeparator);
+
+                for (String path : paths) {
+                    File file = new File(path, parts[0]);
+
+                    if (file.exists() && file.canExecute()) {
+                        executable = file.getAbsolutePath();
+                        break;
+                    }
+                }
+
+                if (executable != null) {
+                    String[] cmd = new String[parts.length];
+                    cmd[0] = executable;
+
+                    for (int i = 1; i < parts.length; i++) {
+                        cmd[i] = parts[i];
+                    }
+
+                    ProcessBuilder pb = new ProcessBuilder(cmd);
+                    pb.inheritIO();
+
+                    Process process = pb.start();
+                    process.waitFor();
+                } else {
+                    System.out.println(command + ": command not found");
+                }
             }
         }
     }
