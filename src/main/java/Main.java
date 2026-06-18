@@ -19,52 +19,52 @@ public class Main {
     }
 
     private static List<String> parseCommand(String input) {
-    List<String> tokens = new ArrayList<>();
-    StringBuilder current = new StringBuilder();
+        List<String> tokens = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
 
-    boolean inSingleQuote = false;
-    boolean inDoubleQuote = false;
+        boolean inSingleQuote = false;
+        boolean inDoubleQuote = false;
 
-    for (int i = 0; i < input.length(); i++) {
-        char c = input.charAt(i);
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
 
-        if (inDoubleQuote && c == '\\') {
-            if (i + 1 < input.length()) {
-                char next = input.charAt(i + 1);
+            if (inDoubleQuote && c == '\\') {
+                if (i + 1 < input.length()) {
+                    char next = input.charAt(i + 1);
 
-                if (next == '"' || next == '\\') {
-                    current.append(next);
-                    i++;
+                    if (next == '"' || next == '\\') {
+                        current.append(next);
+                        i++;
+                    } else {
+                        current.append('\\');
+                    }
                 } else {
                     current.append('\\');
                 }
+            } else if (!inSingleQuote && !inDoubleQuote && c == '\\') {
+                if (i + 1 < input.length()) {
+                    current.append(input.charAt(++i));
+                }
+            } else if (c == '\'' && !inDoubleQuote) {
+                inSingleQuote = !inSingleQuote;
+            } else if (c == '"' && !inSingleQuote) {
+                inDoubleQuote = !inDoubleQuote;
+            } else if (Character.isWhitespace(c) && !inSingleQuote && !inDoubleQuote) {
+                if (current.length() > 0) {
+                    tokens.add(current.toString());
+                    current.setLength(0);
+                }
             } else {
-                current.append('\\');
+                current.append(c);
             }
-        } else if (!inSingleQuote && !inDoubleQuote && c == '\\') {
-            if (i + 1 < input.length()) {
-                current.append(input.charAt(++i));
-            }
-        } else if (c == '\'' && !inDoubleQuote) {
-            inSingleQuote = !inSingleQuote;
-        } else if (c == '"' && !inSingleQuote) {
-            inDoubleQuote = !inDoubleQuote;
-        } else if (Character.isWhitespace(c) && !inSingleQuote && !inDoubleQuote) {
-            if (current.length() > 0) {
-                tokens.add(current.toString());
-                current.setLength(0);
-            }
-        } else {
-            current.append(c);
         }
-    }
 
-    if (current.length() > 0) {
-        tokens.add(current.toString());
-    }
+        if (current.length() > 0) {
+            tokens.add(current.toString());
+        }
 
-    return tokens;
-}
+        return tokens;
+    }
 
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
@@ -125,6 +125,16 @@ public class Main {
                 }
             } else {
                 List<String> parsed = parseCommand(input);
+
+                String outputFile = null;
+                for (int i = 0; i < parsed.size(); i++) {
+                    if (parsed.get(i).equals(">") || parsed.get(i).equals("1>")) {
+                        outputFile = parsed.get(i + 1);
+                        parsed = new ArrayList<>(parsed.subList(0, i));
+                        break;
+                    }
+                }
+
                 String[] parts = parsed.toArray(new String[0]);
 
                 try {
