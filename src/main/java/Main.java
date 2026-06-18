@@ -6,7 +6,8 @@ public class Main {
 
     private static String findExecutable(String command) {
         String pathEnv = System.getenv("PATH");
-        if (pathEnv == null) return null;
+        if (pathEnv == null)
+            return null;
 
         for (String dir : pathEnv.split(File.pathSeparator)) {
             File file = new File(dir, command);
@@ -20,14 +21,18 @@ public class Main {
     private static List<String> parseCommand(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder current = new StringBuilder();
+
         boolean inSingleQuote = false;
+        boolean inDoubleQuote = false;
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            if (c == '\'') {
+            if (c == '\'' && !inDoubleQuote) {
                 inSingleQuote = !inSingleQuote;
-            } else if (Character.isWhitespace(c) && !inSingleQuote) {
+            } else if (c == '"' && !inSingleQuote) {
+                inDoubleQuote = !inDoubleQuote;
+            } else if (Character.isWhitespace(c) && !inSingleQuote && !inDoubleQuote) {
                 if (current.length() > 0) {
                     tokens.add(current.toString());
                     current.setLength(0);
@@ -51,7 +56,8 @@ public class Main {
             System.out.print("$ ");
             System.out.flush();
 
-            if (!scanner.hasNextLine()) break;
+            if (!scanner.hasNextLine())
+                break;
 
             String input = scanner.nextLine();
 
@@ -81,7 +87,8 @@ public class Main {
                 List<String> parsed = parseCommand(input);
 
                 for (int i = 1; i < parsed.size(); i++) {
-                    if (i > 1) System.out.print(" ");
+                    if (i > 1)
+                        System.out.print(" ");
                     System.out.print(parsed.get(i));
                 }
                 System.out.println();
