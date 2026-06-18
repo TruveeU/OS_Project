@@ -1,17 +1,70 @@
-import java.io.File;
-import java.util.Scanner;
+import java.io.*;
+import java.util.*;
 
 public class Main {
+    private static String findExecutable(String command) {
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv == null) return null;
+
+        for (String dir : pathEnv.split(File.pathSeparator)) {
+            File file = new File(dir, command);
+            if (file.exists() && file.canExecute()) {
+                return file.getAbsolutePath();
+            }
+        }
+        return null;
+    }
+
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
-        while (scanner.hasNextLine()) {
-            String input = scanner.nextLine();
+        while (true) {
+            System.out.print("$ ");
+            System.out.flush();
 
-            if (input.equals("pwd")) {
+            if (!scanner.hasNextLine()) break;
+
+            String input = scanner.nextLine();
+            if (input.equals("exit 0") || input.equals("exit")) {
+    System.exit(0);
+}
+            else if (input.equals("pwd")) {
                 System.out.println(System.getProperty("user.dir"));
             } else if (input.equals("type pwd")) {
                 System.out.println("pwd is a shell builtin");
+            } else if (input.startsWith("type ")) {
+    String cmd = input.substring(5);
+
+    if (cmd.equals("echo") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("exit")) {
+        System.out.println(cmd + " is a shell builtin");
+    } else {
+        String path = findExecutable(cmd);
+        if (path != null) {
+            System.out.println(cmd + " is " + path);
+        } else {
+            System.out.println(cmd + ": not found");
+        }
+    }
+            } else {
+                String[] parts = input.split(" ");
+
+                try {
+                    Process process = new ProcessBuilder(parts)
+                            .redirectErrorStream(true)
+                            .start();
+
+                    BufferedReader reader = new BufferedReader(
+                            new InputStreamReader(process.getInputStream()));
+
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        System.out.println(line);
+                    }
+
+                    process.waitFor();
+                } catch (IOException e) {
+                    System.out.println(parts[0] + ": command not found");
+                }
             }
         }
     }
