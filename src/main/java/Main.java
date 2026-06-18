@@ -2,6 +2,8 @@ import java.io.*;
 import java.util.*;
 
 public class Main {
+    private static File currentDirectory = new File(System.getProperty("user.dir"));
+
     private static String findExecutable(String command) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) return null;
@@ -25,31 +27,40 @@ public class Main {
             if (!scanner.hasNextLine()) break;
 
             String input = scanner.nextLine();
-            if (input.equals("exit 0") || input.equals("exit")) {
-    System.exit(0);
-}
-            else if (input.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
-            } else if (input.equals("type pwd")) {
-                System.out.println("pwd is a shell builtin");
-            } else if (input.startsWith("type ")) {
-    String cmd = input.substring(5);
 
-    if (cmd.equals("echo") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("exit")) {
-        System.out.println(cmd + " is a shell builtin");
-    } else {
-        String path = findExecutable(cmd);
-        if (path != null) {
-            System.out.println(cmd + " is " + path);
-        } else {
-            System.out.println(cmd + ": not found");
-        }
-    }
+            if (input.equals("exit") || input.equals("exit 0")) {
+                System.exit(0);
+            } else if (input.equals("pwd")) {
+                System.out.println(currentDirectory.getCanonicalPath());
+            } else if (input.startsWith("cd ")) {
+                String path = input.substring(3);
+
+                File dir = new File(path);
+
+                if (dir.exists() && dir.isDirectory()) {
+                    currentDirectory = dir.getCanonicalFile();
+                } else {
+                    System.out.println("cd: " + path + ": No such file or directory");
+                }
+            } else if (input.startsWith("type ")) {
+                String cmd = input.substring(5);
+
+                if (cmd.equals("echo") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("exit") || cmd.equals("cd")) {
+                    System.out.println(cmd + " is a shell builtin");
+                } else {
+                    String path = findExecutable(cmd);
+                    if (path != null) {
+                        System.out.println(cmd + " is " + path);
+                    } else {
+                        System.out.println(cmd + ": not found");
+                    }
+                }
             } else {
                 String[] parts = input.split(" ");
 
                 try {
                     Process process = new ProcessBuilder(parts)
+                            .directory(currentDirectory)
                             .redirectErrorStream(true)
                             .start();
 
