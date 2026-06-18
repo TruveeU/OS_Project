@@ -1,4 +1,6 @@
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 
 public class Main {
@@ -11,10 +13,10 @@ public class Main {
 
             if (command.equals("exit")) {
                 break;
-            } 
+            }
             else if (command.startsWith("echo ")) {
                 System.out.println(command.substring(5));
-            } 
+            }
             else if (command.startsWith("type ")) {
                 String cmd = command.substring(5);
 
@@ -40,11 +42,12 @@ public class Main {
                         System.out.println(cmd + ": not found");
                     }
                 }
-            } 
+            }
             else {
                 String[] parts = command.split(" ");
 
-                String executable = null;
+                String executablePath = null;
+
                 String pathEnv = System.getenv("PATH");
                 String[] paths = pathEnv.split(File.pathSeparator);
 
@@ -52,20 +55,23 @@ public class Main {
                     File file = new File(path, parts[0]);
 
                     if (file.exists() && file.canExecute()) {
-                        executable = file.getAbsolutePath();
+                        executablePath = file.getAbsolutePath();
                         break;
                     }
                 }
 
-                if (executable != null) {
-                    String[] cmd = new String[parts.length];
-                    cmd[0] = executable;
+                if (executablePath != null) {
+                    List<String> cmd = new ArrayList<>();
+                    cmd.add(parts[0]); // argv[0]
 
                     for (int i = 1; i < parts.length; i++) {
-                        cmd[i] = parts[i];
+                        cmd.add(parts[i]);
                     }
 
                     ProcessBuilder pb = new ProcessBuilder(cmd);
+                    pb.environment().put("_", executablePath);
+                    pb.command().set(0, executablePath);
+
                     pb.inheritIO();
 
                     Process process = pb.start();
