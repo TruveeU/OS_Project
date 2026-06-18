@@ -1,6 +1,4 @@
 import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Scanner;
 
 public class Main {
@@ -46,32 +44,22 @@ public class Main {
             else {
                 String[] parts = command.split(" ");
 
-                String executablePath = null;
-
                 String pathEnv = System.getenv("PATH");
                 String[] paths = pathEnv.split(File.pathSeparator);
+
+                boolean found = false;
 
                 for (String path : paths) {
                     File file = new File(path, parts[0]);
 
                     if (file.exists() && file.canExecute()) {
-                        executablePath = file.getAbsolutePath();
+                        found = true;
                         break;
                     }
                 }
 
-                if (executablePath != null) {
-                    List<String> cmd = new ArrayList<>();
-                    cmd.add(parts[0]); // argv[0]
-
-                    for (int i = 1; i < parts.length; i++) {
-                        cmd.add(parts[i]);
-                    }
-
-                    ProcessBuilder pb = new ProcessBuilder(cmd);
-                    pb.environment().put("_", executablePath);
-                    pb.command().set(0, executablePath);
-
+                if (found) {
+                    ProcessBuilder pb = new ProcessBuilder(parts);
                     pb.inheritIO();
 
                     Process process = pb.start();
