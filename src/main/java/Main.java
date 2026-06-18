@@ -32,16 +32,21 @@ public class Main {
                 System.exit(0);
             } else if (input.equals("pwd")) {
                 System.out.println(currentDirectory.getCanonicalPath());
-            } else if (input.startsWith("cd ")) {
-                String path = input.substring(3);
+            }  else if (input.startsWith("cd ")) {
+    String path = input.substring(3);
 
-                File dir = new File(path);
+    File dir;
+    if (new File(path).isAbsolute()) {
+        dir = new File(path);
+    } else {
+        dir = new File(currentDirectory, path);
+    }
 
-                if (dir.exists() && dir.isDirectory()) {
-                    currentDirectory = dir.getCanonicalFile();
-                } else {
-                    System.out.println("cd: " + path + ": No such file or directory");
-                }
+    if (dir.exists() && dir.isDirectory()) {
+        currentDirectory = dir.getCanonicalFile();
+    } else {
+        System.out.println("cd: " + path + ": No such file or directory");
+    }
             } else if (input.startsWith("type ")) {
                 String cmd = input.substring(5);
 
