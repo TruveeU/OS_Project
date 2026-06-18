@@ -8,7 +8,7 @@ public class Main {
             System.out.print("$ ");
             String command = scanner.nextLine();
 
-            if (command.equals("exit 0")) {
+            if (command.equals("exit")) {
                 break;
             } else if (command.startsWith("echo ")) {
                 System.out.println(command.substring(5));
