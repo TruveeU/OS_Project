@@ -25,6 +25,37 @@ public class Main {
 
     private static List<Job> backgroundJobs = new ArrayList<>();
 
+    // Automatic reaping before each prompt (only displays Done jobs)
+    private static void automaticReapBeforePrompt() {
+        int size = backgroundJobs.size();
+        List<Job> toRemove = new ArrayList<>();
+        
+        for (int i = 0; i < size; i++) {
+            Job job = backgroundJobs.get(i);
+            if (!job.process.isAlive()) {
+                job.status = "Done";
+            }
+            
+            if (job.status.equals("Done")) {
+                String marker = " ";
+                if (i == size - 1) {
+                    marker = "+";
+                } else if (i == size - 2) {
+                    marker = "-";
+                }
+                
+                String cmdStr = job.commandString;
+                if (cmdStr.endsWith(" &")) {
+                    cmdStr = cmdStr.substring(0, cmdStr.length() - 2);
+                }
+                
+                System.out.printf("[%d]%s %-24s%s%n", job.jobNumber, marker, job.status, cmdStr);
+                toRemove.add(job);
+            }
+        }
+        backgroundJobs.removeAll(toRemove);
+    }
+
     private static String findExecutable(String cmd) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) return null;
@@ -129,6 +160,10 @@ public class Main {
         while (true) {
             System.setOut(originalOut);
             System.setErr(originalErr);
+            
+            // REAP POINT 1: Automatic background cleanup before prompt display
+            automaticReapBeforePrompt();
+            
             System.out.print("$ ");
 
             if (!scanner.hasNextLine()) {
@@ -255,34 +290,32 @@ public class Main {
                 int size = backgroundJobs.size();
                 List<Job> toRemove = new ArrayList<>();
                 
+                // Chronological sweep: updates statuses and outputs everything in index order
                 for (int i = 0; i < size; i++) {
                     Job job = backgroundJobs.get(i);
                     if (!job.process.isAlive()) {
                         job.status = "Done";
                     }
                     
-                    // Assign markers dynamically based on the job's position
                     String marker = " ";
                     if (i == size - 1) {
-                        marker = "+"; // Most recent
+                        marker = "+";
                     } else if (i == size - 2) {
-                        marker = "-"; // Second most recent
+                        marker = "-";
                     }
                     
                     String cmdStr = job.commandString;
-                    // Strip the trailing '&' from command representation if process status is "Done"
                     if (job.status.equals("Done") && cmdStr.endsWith(" &")) {
                         cmdStr = cmdStr.substring(0, cmdStr.length() - 2);
                     }
                     
                     System.out.printf("[%d]%s %-24s%s%n", job.jobNumber, marker, job.status, cmdStr);
                     
-                    // Queue finished jobs for collection
                     if (job.status.equals("Done")) {
                         toRemove.add(job);
                     }
                 }
-                // Reap dead background jobs from job table
+                // Post-display reaping cleanup
                 backgroundJobs.removeAll(toRemove);
             }
 
