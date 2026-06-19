@@ -371,121 +371,158 @@ public class Main {
                 continue;
             }
 
-            // --- PIPELINE HANDLER BLOCK ---
-            int pipeIndex = -1;
-            for (int i = 0; i < parts.size(); i++) {
-                if (parts.get(i).equals("|")) {
-                    pipeIndex = i;
+            // --- MULTI-STAGE PIPELINE HANDLER BLOCK ---
+            boolean containsPipe = false;
+            for (String part : parts) {
+                if (part.equals("|")) {
+                    containsPipe = true;
                     break;
                 }
             }
 
-            if (pipeIndex != -1) {
-                List<String> leftParts = parts.subList(0, pipeIndex);
-                List<String> rightParts = parts.subList(pipeIndex + 1, parts.size());
-
-                CommandInfo leftInfo = parseRedirections(leftParts);
-                CommandInfo rightInfo = parseRedirections(rightParts);
-
-                String leftCmd = leftInfo.args.get(0);
-                String rightCmd = rightInfo.args.get(0);
-
-                boolean leftBuiltin = isBuiltin(leftCmd);
-                boolean rightBuiltin = isBuiltin(rightCmd);
-
-                // Scenario A: Both are external programs
-                if (!leftBuiltin && !rightBuiltin) {
-                    ProcessBuilder pb1 = setupProcessBuilder(leftInfo);
-                    ProcessBuilder pb2 = setupProcessBuilder(rightInfo);
-
-                    if (pb1 != null && pb2 != null) {
-                        pb1.redirectOutput(ProcessBuilder.Redirect.PIPE);
-                        pb2.redirectInput(ProcessBuilder.Redirect.PIPE);
-
-                        List<Process> processes = ProcessBuilder.startPipeline(Arrays.asList(pb1, pb2));
-                        Process lastProcess = processes.get(processes.size() - 1);
-
-                        if (runInBackground) {
-                            int assignedJobNum = getNextAvailableJobNumber();
-                            originalOut.println("[" + assignedJobNum + "] " + lastProcess.pid());
-                            backgroundJobs.add(new Job(assignedJobNum, lastProcess.pid(), commandLine.trim(), lastProcess));
-                        } else {
-                            for (Process p : processes) p.waitFor();
+            if (containsPipe) {
+                List<List<String>> pipelineStages = new ArrayList<>();
+                List<String> currentStage = new ArrayList<>();
+                
+                for (String part : parts) {
+                    if (part.equals("|")) {
+                        if (!currentStage.isEmpty()) {
+                            pipelineStages.add(currentStage);
+                            currentStage = new ArrayList<>();
                         }
+                    } else {
+                        currentStage.add(part);
                     }
                 }
-                // Scenario B: Left is a Builtin, Right is an External executable
-                else if (leftBuiltin && !rightBuiltin) {
-                    ProcessBuilder pb2 = setupProcessBuilder(rightInfo);
-                    if (pb2 != null) {
-                        pb2.redirectInput(ProcessBuilder.Redirect.PIPE);
-                        Process p2 = pb2.start();
+                if (!currentStage.isEmpty()) {
+                    pipelineStages.add(currentStage);
+                }
 
-                        PrintStream pipeOut = new PrintStream(p2.getOutputStream(), true);
-                        System.setOut(pipeOut);
+                // If it's a simple 2-stage pipeline involving a builtin, use the special stream-routing selector
+                if (pipelineStages.size() == 2 && (isBuiltin(pipelineStages.get(0).get(0)) || isBuiltin(pipelineStages.get(1).get(0)))) {
+                    CommandInfo leftInfo = parseRedirections(pipelineStages.get(0));
+                    CommandInfo rightInfo = parseRedirections(pipelineStages.get(1));
+
+                    String leftCmd = leftInfo.args.get(0);
+                    String rightCmd = rightInfo.args.get(0);
+
+                    boolean leftBuiltin = isBuiltin(leftCmd);
+                    boolean rightBuiltin = isBuiltin(rightCmd);
+
+                    if (leftBuiltin && !rightBuiltin) {
+                        ProcessBuilder pb2 = setupProcessBuilder(rightInfo);
+                        if (pb2 != null) {
+                            pb2.redirectInput(ProcessBuilder.Redirect.PIPE);
+                            Process p2 = pb2.start();
+
+                            PrintStream pipeOut = new PrintStream(p2.getOutputStream(), true);
+                            System.setOut(pipeOut);
+                            applyLocalRedirections(leftInfo);
+
+                            executeBuiltin(leftCmd, leftInfo.args);
+
+                            System.setOut(originalOut);
+                            System.setErr(originalErr);
+                            pipeOut.close();
+
+                            if (runInBackground) {
+                                int assignedJobNum = getNextAvailableJobNumber();
+                                originalOut.println("[" + assignedJobNum + "] " + p2.pid());
+                                backgroundJobs.add(new Job(assignedJobNum, p2.pid(), commandLine.trim(), p2));
+                            } else {
+                                p2.waitFor();
+                            }
+                        }
+                    }
+                    else if (!leftBuiltin && rightBuiltin) {
+                        ProcessBuilder pb1 = setupProcessBuilder(leftInfo);
+                        if (pb1 != null) {
+                            pb1.redirectOutput(ProcessBuilder.Redirect.PIPE);
+                            Process p1 = pb1.start();
+
+                            InputStream p1Out = p1.getInputStream();
+                            byte[] buffer = new byte[4096];
+                            while (p1Out.read(buffer) != -1) { /* discard */ }
+
+                            applyLocalRedirections(rightInfo);
+                            executeBuiltin(rightCmd, rightInfo.args);
+
+                            System.setOut(originalOut);
+                            System.setErr(originalErr);
+
+                            if (runInBackground) {
+                                int assignedJobNum = getNextAvailableJobNumber();
+                                originalOut.println("[" + assignedJobNum + "] " + p1.pid());
+                                backgroundJobs.add(new Job(assignedJobNum, p1.pid(), commandLine.trim(), p1));
+                            } else {
+                                p1.waitFor();
+                            }
+                        }
+                    } else {
+                        ByteArrayOutputStream pipeStream = new ByteArrayOutputStream();
+                        System.setOut(new PrintStream(pipeStream));
                         applyLocalRedirections(leftInfo);
-
                         executeBuiltin(leftCmd, leftInfo.args);
 
                         System.setOut(originalOut);
                         System.setErr(originalErr);
-                        pipeOut.close();
-
-                        if (runInBackground) {
-                            int assignedJobNum = getNextAvailableJobNumber();
-                            originalOut.println("[" + assignedJobNum + "] " + p2.pid());
-                            backgroundJobs.add(new Job(assignedJobNum, p2.pid(), commandLine.trim(), p2));
-                        } else {
-                            p2.waitFor();
-                        }
-                    }
-                }
-                // Scenario C: Left is an External executable, Right is a Builtin
-                else if (!leftBuiltin && rightBuiltin) {
-                    ProcessBuilder pb1 = setupProcessBuilder(leftInfo);
-                    if (pb1 != null) {
-                        pb1.redirectOutput(ProcessBuilder.Redirect.PIPE);
-                        Process p1 = pb1.start();
-
-                        // Consume left process's output entirely so it doesn't hang
-                        InputStream p1Out = p1.getInputStream();
-                        byte[] buffer = new byte[4096];
-                        while (p1Out.read(buffer) != -1) { /* discard */ }
 
                         applyLocalRedirections(rightInfo);
                         executeBuiltin(rightCmd, rightInfo.args);
 
                         System.setOut(originalOut);
                         System.setErr(originalErr);
+                    }
+                    continue;
+                }
 
-                        if (runInBackground) {
-                            int assignedJobNum = getNextAvailableJobNumber();
-                            originalOut.println("[" + assignedJobNum + "] " + p1.pid());
-                            backgroundJobs.add(new Job(assignedJobNum, p1.pid(), commandLine.trim(), p1));
-                        } else {
-                            p1.waitFor();
+                // Fall back to multi-stage pure-executable chaining pipeline
+                List<ProcessBuilder> builders = new ArrayList<>();
+                boolean errorInPipelineSetup = false;
+
+                for (List<String> stage : pipelineStages) {
+                    CommandInfo stageInfo = parseRedirections(stage);
+                    ProcessBuilder pb = setupProcessBuilder(stageInfo);
+                    if (pb == null) {
+                        errorInPipelineSetup = true;
+                        break;
+                    }
+                    builders.add(pb);
+                }
+
+                if (errorInPipelineSetup || builders.isEmpty()) {
+                    continue;
+                }
+
+                for (int i = 0; i < builders.size(); i++) {
+                    ProcessBuilder pb = builders.get(i);
+                    if (i < builders.size() - 1) {
+                        if (pb.redirectOutput() == ProcessBuilder.Redirect.INHERIT) {
+                            pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
+                        }
+                    }
+                    if (i > 0) {
+                        if (pb.redirectInput() == ProcessBuilder.Redirect.INHERIT) {
+                            pb.redirectInput(ProcessBuilder.Redirect.PIPE);
                         }
                     }
                 }
-                // Scenario D: Both commands are Builtins
-                else {
-                    ByteArrayOutputStream pipeStream = new ByteArrayOutputStream();
-                    System.setOut(new PrintStream(pipeStream));
-                    applyLocalRedirections(leftInfo);
-                    executeBuiltin(leftCmd, leftInfo.args);
 
-                    System.setOut(originalOut);
-                    System.setErr(originalErr);
+                List<Process> processes = ProcessBuilder.startPipeline(builders);
+                Process lastProcess = processes.get(processes.size() - 1);
 
-                    applyLocalRedirections(rightInfo);
-                    executeBuiltin(rightCmd, rightInfo.args);
-
-                    System.setOut(originalOut);
-                    System.setErr(originalErr);
+                if (runInBackground) {
+                    int assignedJobNum = getNextAvailableJobNumber();
+                    originalOut.println("[" + assignedJobNum + "] " + lastProcess.pid());
+                    backgroundJobs.add(new Job(assignedJobNum, lastProcess.pid(), commandLine.trim(), lastProcess));
+                } else {
+                    for (Process p : processes) {
+                        p.waitFor();
+                    }
                 }
                 continue;
             }
-            // ------------------------------
+            // ------------------------------------------
 
             // --- REGULAR (NON-PIPE) COMMAND FLOW ---
             CommandInfo info = parseRedirections(parts);
